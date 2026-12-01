@@ -17,10 +17,11 @@ app/src/main/jniLibs/**/libproot-loader32.so
 *.der
 .env
 .env.*
-
 *.p12
 *.jks
 *.keystore
+*.pfx
+*.pem
 keystore-details.txt
 local.properties
 .env
