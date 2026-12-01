@@ -1,0 +1,72 @@
+name: Android release build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'build.gradle'
+      - 'settings.gradle'
+      - 'gradle.properties'
+      - 'scripts/**'
+      - '.github/workflows/android-build.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android build tools
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;29.0.14206865" "cmake;4.1.2"
+
+      - name: Install native build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential autoconf automake libtool pkg-config \
+            expat libexpat1-dev git curl wget unzip zip xz-utils patch rsync \
+            python3 meson ninja-build
+
+      - name: Build Android PRoot host binaries
+        run: |
+          export ANDROID_NDK="$ANDROID_HOME/ndk/29.0.14206865"
+          export PATH="$ANDROID_HOME/cmake/4.1.2/bin:$PATH"
+          git clone https://github.com/DroidNative/DroidNativeApp.git "$RUNNER_TEMP/droidnative"
+          git -C "$RUNNER_TEMP/droidnative" checkout fa591010d6e33adbf5a79178b874fd4abdc58931
+          bash "$RUNNER_TEMP/droidnative/native-host/build.sh" arm64-v8a
+          mkdir -p app/src/main/jniLibs/arm64-v8a
+          cp "$RUNNER_TEMP/droidnative/app/src/main/jniLibs/arm64-v8a/libproot.so" app/src/main/jniLibs/arm64-v8a/
+          cp "$RUNNER_TEMP/droidnative/app/src/main/jniLibs/arm64-v8a/libproot-loader.so" app/src/main/jniLibs/arm64-v8a/
+          if [ -f "$RUNNER_TEMP/droidnative/app/src/main/jniLibs/arm64-v8a/libproot-loader32.so" ]; then
+            cp "$RUNNER_TEMP/droidnative/app/src/main/jniLibs/arm64-v8a/libproot-loader32.so" app/src/main/jniLibs/arm64-v8a/
+          fi
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Run launcher tests and build unsigned release APK
+        run: gradle --no-daemon clean testDebugUnitTest lintRelease assembleDebug assembleRelease
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: SR-EDITOR-unsigned-release
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error

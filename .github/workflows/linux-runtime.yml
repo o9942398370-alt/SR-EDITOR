@@ -1,0 +1,48 @@
+name: Linux ARM64 Box64 runtime
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  runtime:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4
+
+      - name: Install Linux runtime build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y debootstrap build-essential cmake ninja-build python3 xz-utils zip curl ca-certificates
+
+      - name: Build ARM64 Linux root filesystem and Box64
+        run: sudo --preserve-env=DEBIAN_SUITE,BUILD_JOBS bash scripts/build-linux-runtime.sh
+
+      - name: Validate runtime archive and checksum metadata
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import zipfile
+          from pathlib import Path
+          archive = Path("build/runtime-output/linux-runtime.zip")
+          with zipfile.ZipFile(archive) as z:
+              manifest = json.loads(z.read("runtime-manifest.json"))
+              rootfs = z.read("rootfs.tar.xz")
+          assert manifest["format"] >= 3
+          assert manifest["architecture"] == "arm64"
+          assert "ubuntu" in manifest["x86_library_bundle"].lower()
+          assert hashlib.sha256(rootfs).hexdigest() == manifest["rootfs_sha256"]
+          assert len(rootfs) > 1024 * 1024
+          print("Runtime archive validated:", manifest["distribution"], "Box64", manifest["box64_version"])
+          PY
+
+      - name: Upload Linux runtime
+        uses: actions/upload-artifact@v4
+        with:
+          name: SR-EDITOR-Linux-ARM64-Box64-runtime
+          path: build/runtime-output/linux-runtime.zip
+          if-no-files-found: error
