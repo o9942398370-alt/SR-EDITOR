@@ -552,7 +552,13 @@ public final class MainActivity extends Activity {
         Uri uri = data.getData();
         try {
             if (requestCode == REQ_SERVER_FOLDER) {
-                getContentResolver().takePersistableUriPermission(uri, data.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION));
+                int resultFlags = data.getFlags();
+                if ((resultFlags & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0) {
+                    getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                }
+                if ((resultFlags & Intent.FLAG_GRANT_WRITE_URI_PERMISSION) != 0) {
+                    getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                }
                 DocumentFile document = DocumentFile.fromTreeUri(this, uri);
                 String name = document == null ? "Server" : document.getName();
                 importServerFolderAsync(uri, name);
